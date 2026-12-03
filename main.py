@@ -1,54 +1,43 @@
-import json,os
-from urllib.request import Request,urlopen
+import json,os;from urllib.request import urlopen
 E=os.environ["MAKEFUN_ENV_URL"]
 def post(p,b):
  for _ in range(4):
   try:
-   with urlopen(Request(E+p,data=json.dumps(b).encode(),headers={"content-type":"application/json"}),timeout=30) as r:return json.load(r)
+   with urlopen(E+p,data=json.dumps(b).encode(),timeout=30) as r:return json.load(r)
   except Exception:pass
- return None
 F=[(i%4)*2+(i//4)%2 for i in range(32)]
 R=[i//4 for i in range(32)]
-SQ=["abcdefgh"[F[i]]+str(R[i]+1) for i in range(32)]
 def nb(i,x,y):
  f,r=F[i]+x,R[i]+y
  return r*4+(f-r%2)//2 if 0<=f<8 and 0<=r<8 else -1
-ST=[[nb(i,x,y) for x,y in((1,1),(-1,1),(1,-1),(-1,-1))] for i in range(32)]
-PM=(5,3,3,5,2,3,3,2,3,5,5,3,4,7,7,4,6,9,9,6,9,12,12,9,14,16,16,14,0,0,0,0)
-KV=150
-VT=[[0]*32 for _ in range(5)]
-for i in range(32):
- VT[1][i]=100+PM[i];VT[2][i]=KV+min(F[i],7-F[i])+min(R[i],7-R[i]);VT[3][i]=-100-PM[31-i];VT[4][i]=-VT[2][i]
-MT=(0,100,KV,-100,-KV)
-V=(0,1,3,1,3)
-INF=10**9
-TT={};ND=[0];BUD=[0]
-MCAP=20000;TOT=12000000
+ST=[[nb(i,x,y) for x,y in((1,1),(-1,1),(1,-1),(-1,-1))] for i in range(32)];DR=[None,(0,1),(0,1,2,3),(2,3),(0,1,2,3)]
+PM=(5,3,3,5,2,3,3,2,3,5,5,3,4,7,7,4,6,9,9,6,9,12,12,9,14,16,16,14,0,0,0,0);KV=150
+VT=[[0,100+PM[i],KV+min(F[i],7-F[i])+min(R[i],7-R[i]),-100-PM[31-i],0] for i in range(32)]
+for r in VT:r[4]=-r[2]
+V=(0,1,3,1,3);TT={};ND=[0];BUD=[0];INF=10**9
 class AB(Exception):pass
-def dr(p):return (0,1) if p==1 else (2,3) if p==3 else (0,1,2,3)
 def cr(p,l):return (p==1 and R[l]==7) or (p==3 and R[l]==0)
 def cf(B,i,p,out,path,cv):
- made=False
- for d in dr(p):
+ for d in DR[p]:
   m=ST[i][d];j=ST[m][d] if m>=0 else -1
   if j>=0 and not B[j]:
    q=B[m]
    if q and (q<3)!=(p<3):
-    B[i]=0;B[m]=0
+    B[i]=0;B[m]=0;p2=path+(j,)
     if cr(p,j):
-     B[j]=p+1;out.append((path+(j,),cv+V[q]));B[j]=0
+     B[j]=p+1;out.append((p2,cv+V[q]));B[j]=0
     else:
-     B[j]=p
-     if not cf(B,j,p,out,path+(j,),cv+V[q]):out.append((path+(j,),cv+V[q]))
+     B[j]=p;k=len(out)
+     cf(B,j,p,out,p2,cv+V[q])
+     if len(out)==k:out.append((p2,cv+V[q]))
      B[j]=0
-    B[i]=p;B[m]=q;made=True
- return made
+    B[i]=p;B[m]=q
 def gen(B,side):
  own=(1,2) if side>0 else (3,4);caps=[]
  for i in range(32):
   if B[i] in own:cf(B,i,B[i],caps,(i,),0)
  if caps:return caps,True
- return [((i,t),0) for i in range(32) if B[i] in own for d in dr(B[i]) for t in (ST[i][d],) if t>=0 and not B[t]],False
+ return [((i,t),0) for i in range(32) if B[i] in own for d in DR[B[i]] for t in (ST[i][d],) if t>=0 and not B[t]],False
 def ap(B,path):
  N=B[:];p=N[path[0]];N[path[0]]=0;cap=False
  for k in range(len(path)-1):
@@ -60,8 +49,14 @@ def ap(B,path):
  N[l]=p
  return N,cap
 def ev(B):
- s=sum(VT[p][i] for i,p in enumerate(B) if p);m=sum(MT[p] for p in B);n=32-B.count(0)
- return s+m*(24-n)//40
+ s=0;mo=0
+ for i,p in enumerate(B):
+  if p:
+   s+=VT[i][p]
+   for d in DR[p]:
+    t=ST[i][d]
+    if t>=0 and not B[t]:mo+=1 if p<3 else -1
+ return s+3*mo
 def sr(B,side,depth,a,b,ply,ncp):
  ND[0]+=1
  if ND[0]>BUD[0]:raise AB
@@ -82,11 +77,18 @@ def sr(B,side,depth,a,b,ply,ncp):
     else:b=min(b,v)
     if a>=b:return v,ent[3]
    tm=ent[3]
- mv.sort(key=lambda x:-(x[1]+(10**7 if x[0]==tm else 0)+(400 if not cap and cr(B[x[0][0]],x[0][-1]) else 0)))
+ mv.sort(key=lambda x:-(x[1]*100+(10**7 if x[0]==tm else 0)))
  a0=a;best=-INF;bp=None
- for path,cv in mv:
-  N,c=ap(B,path)
-  sc=-sr(N,-side,depth-1,-b,-a,ply+1,0 if c else ncp+1)[0]
+ for idx,(path,cv) in enumerate(mv):
+  N,c=ap(B,path);nc=0 if c else ncp+1
+  if idx==0 or depth<=0:
+   sc=-sr(N,-side,depth-1,-b,-a,ply+1,nc)[0]
+  else:
+   dd=depth-1
+   if not cap and depth>=2 and idx>=3:dd=depth-2-(idx>=7)
+   sc=-sr(N,-side,dd,-a-1,-a,ply+1,nc)[0]
+   if sc>a and dd<depth-1:sc=-sr(N,-side,depth-1,-a-1,-a,ply+1,nc)[0]
+   if a<sc<b:sc=-sr(N,-side,depth-1,-b,-a,ply+1,nc)[0]
   if sc>best:
    best=sc;bp=path
    if sc>a:
@@ -96,20 +98,19 @@ def sr(B,side,depth,a,b,ply,ncp):
   if len(TT)>99999:TT.clear()
   TT[key]=(depth,best,2 if best<=a0 else 1 if best>=b else 0,bp)
  return best,bp
-def nm(path):return "".join(SQ[i] for i in path)
-def fb(legal):
- return max(legal,key=lambda s:(len(s),abs(int(s[3])-int(s[1]))==2))
-def choose(B,side,ncp,legal):
+def nm(path):return "".join("abcdefgh"[F[i]]+str(R[i]+1) for i in path)
+def fb(legal):return max(legal,key=len)
+def choose(B,side,ncp,legal,game):
  mv=gen(B,side)[0];L=set(legal)
  cand=[p for p,c in mv if nm(p) in L]
  if not cand:return fb(legal)
  if len(cand)==1:return nm(cand[0])
- BUD[0]=ND[0]+max(1500,min(MCAP,(TOT-ND[0])//60))
- best=cand[0];paths=set(cand);d=1
- while d<=30 and ND[0]<=BUD[0]:
+ BUD[0]=ND[0]+max(2000,min(50000,(17000000-ND[0])//(1100-44*game)))
+ best=cand[0];d=1
+ while d<=40:
   try:sc,bp=sr(B,side,d,-INF,INF,0,ncp)
   except AB:break
-  if bp in paths:best=bp
+  if bp in cand:best=bp
   d+=1
  return nm(best)
 while True:
@@ -119,7 +120,7 @@ while True:
   pos=g["position"].split()
   B=list(map(".bBwW".index,pos[0]))
   side=1 if pos[1]=="b" else -1
-  try:m=choose(B,side,int(pos[2]),g["legal_moves"])
+  try:m=choose(B,side,int(pos[2]),g["legal_moves"],g.get("game",1))
   except Exception:m=fb(g["legal_moves"])
   r=post("/move",{"game":g["game"],"move":m})
   if r is None:
